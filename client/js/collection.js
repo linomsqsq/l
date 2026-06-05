@@ -83,23 +83,35 @@ class CollectionPage {
         }
 
         grid.innerHTML = this.products.map(product => {
-            const discount = product.old_price ? Math.round((1 - product.price / product.old_price) * 100) : 0;
+            const imageUrl = product.image_url && product.image_url.trim() 
+                ? (product.image_url.startsWith('http') ? product.image_url : `/${product.image_url.replace(/^\/+/, '')}`)
+                : `https://via.placeholder.com/480x360/8B7355/FFFFFF?text=${encodeURIComponent(product.name)}`;
+            const collectionName = product.collection_name || (this.collection && this.collection.name) || 'Linomello';
+            const categoryName = product.category_name || 'Мебель';
+
             return `
-                <div class="product-card-modern">
-                    <div class="product-image-modern">
-                        <img src="${product.image_url || `https://via.placeholder.com/480x320?text=${encodeURIComponent(product.name)}`}" alt="${product.name}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.style.display='none'; this.parentElement.innerHTML='🛋️'" />
+                <div class="product-card" onclick="window.location.href='product.html?id=${product.id}'" style="cursor: pointer;">
+                    <div class="product-image">
+                        <img src="${imageUrl}" alt="${product.name}" loading="lazy" />
                     </div>
-                    <div class="product-content-modern">
-                        ${discount > 0 ? `<span class="product-badge">-${discount}%</span>` : ''}
-                        <h3 class="product-title-modern">${product.name}</h3>
-                        <p class="product-description">${product.description || product.material || 'Премиальная мебель'}</p>
-                        <div class="product-price-modern">
-                            <span class="current-price-modern">${this.formatPrice(product.price)} ₽</span>
-                            ${product.old_price ? `<span class="old-price-modern">${this.formatPrice(product.old_price)} ₽</span>` : ''}
+                    <div class="product-info">
+                        <div class="product-category-line">
+                            <span class="product-category">${categoryName}</span>
+                            <span class="product-collection">${collectionName}</span>
                         </div>
-                        <button class="btn btn-primary" onclick="collectionPage.viewProduct(${product.id})">
-                            Подробнее
-                        </button>
+                        <h3 class="product-name">${product.name}</h3>
+                        <div class="product-price-block">
+                            <span class="product-price">${this.formatPrice(product.price)} ₽</span>
+                            ${product.old_price ? `<span class="product-old-price">${this.formatPrice(product.old_price)} ₽</span>` : ''}
+                        </div>
+                        <div class="product-actions-row">
+                            <button class="btn-details" onclick="event.stopPropagation(); window.location.href='product.html?id=${product.id}'">
+                                Подробнее
+                            </button>
+                            <button class="btn-add-to-cart" onclick="event.stopPropagation(); window.addToCart(${product.id})">
+                                <span>В корзину</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
             `;

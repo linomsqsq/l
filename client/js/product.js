@@ -57,6 +57,7 @@ class ProductManager {
         this.updateProductInfo();
         this.renderThumbnails();
         this.setupTabs();
+        this.loadReviews();
     }
 
     updateProductInfo() {
@@ -155,11 +156,11 @@ class ProductManager {
                     </div>
                     <div class="spec-row">
                         <div class="spec-name">Категория</div>
-                        <div class="spec-value">${this.product.category_name}</div>
+                        <div class="spec-value">${this.product.category_name || 'Не указана'}</div>
                     </div>
                     <div class="spec-row">
                         <div class="spec-name">Коллекция</div>
-                        <div class="spec-value">${this.product.collection_name}</div>
+                        <div class="spec-value">${this.product.collection_name || 'Не указана'}</div>
                     </div>
                     <div class="spec-row">
                         <div class="spec-name">Страна производства</div>
@@ -172,6 +173,175 @@ class ProductManager {
                 </div>
             `;
         }
+    }
+
+    async loadReviews() {
+        if (!this.product) return;
+
+        try {
+            const response = await fetch(`/api/products/${this.product.id}/reviews`);
+            const data = await response.json();
+            this.reviews = Array.isArray(data.reviews) ? data.reviews : [];
+            this.renderReviews();
+        } catch (error) {
+            console.error('Ошибка загрузки отзывов:', error);
+            this.reviews = [];
+            this.renderReviews(true);
+        }
+    }
+
+    renderReviews(loadError = false) {
+        const reviewsList = document.querySelector('.reviews-list');
+        const reviewCountLabel = document.querySelector('.rating-count');
+        const reviewTabBtn = document.querySelector('.tab-btn[data-tab="reviews"]');
+        const overallScore = document.querySelector('.rating-score');
+        const overallStars = document.querySelector('.rating-stars');
+        const reviewNote = document.querySelector('.review-note');
+
+        if (!reviewsList || !reviewCountLabel || !reviewTabBtn || !overallScore || !overallStars) return;
+
+        if (loadError) {
+            reviewsList.innerHTML = '<p class="review-error">Не удалось загрузить отзывы. Попробуйте позже.</p>';
+            return;
+        }
+
+        const count = this.reviews.length;
+        const averageRating = count > 0
+            ? this.reviews.reduce((sum, review) => sum + review.rating, 0) / count
+            : 0;
+        const roundedRating = Math.round(averageRating * 10) / 10;
+
+        const reviewSuffix = (count % 10 === 1 && count % 100 !== 11)
+            ? ''
+            : ([2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100))
+                ? 'а'
+                : 'ов';
+
+        reviewCountLabel.textContent = `${count} отзыв${reviewSuffix}`;
+        reviewTabBtn.textContent = `Отзывы (${count})`;
+        overallScore.textContent = roundedRating > 0 ? roundedRating.toFixed(1) : '0.0';
+        overallStars.textContent = this.renderStars(Math.round(averageRating));
+
+        const barsElement = document.querySelector('.rating-bars');
+        if (barsElement) {
+            barsElement.innerHTML = [5, 4, 3, 2, 1].map(star => {
+                const starCount = this.reviews.filter(review => review.rating === star).length;
+                const percent = count ? Math.round((starCount / count) * 100) : 0;
+                return `
+                    <div class="rating-bar">
+                        <span>${star} звезда${star === 1 ? '' : 'ы'}</span>
+                        <div class="bar">
+                            <div class="fill" style="width: ${percent}%;"></div>
+                        </div>
+                        <span>${percent}%</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        if (count === 0) {
+            reviewsList.innerHTML = '<p class="no-reviews">Пока нет отзывов. Станьте первым, кто оставит мнение о товаре.</p>';
+        } else {
+            reviewsList.innerHTML = this.reviews.map(review => `
+                <div class="review-card">
+                    <div class="review-card-header">
+                        <div>
+                            <strong>${review.first_name || 'Покупатель'} ${review.last_name || ''}</strong>
+                            <div class="review-rating">${this.renderStars(review.rating)}</div>
+                        </div>
+                        <span class="review-date">${new Date(review.created_at).toLocaleDateString('ru-RU')}</span>
+                    </div>
+                    <p class="review-text">${this.escapeHtml(review.comment)}</p>
+                </div>
+            `).join('');
+        }
+
+        if (reviewNote) {
+            reviewNote.textContent = authManager && authManager.isAuthenticated()
+                ? 'Вы можете оставить отзыв, если ранее покупали этот товар.'
+                : 'Чтобы оставить отзыв, войдите в систему.';
+        }
+    }
+
+    setupReviewForm() {
+        const form = document.getElementById('reviewForm');
+        const stars = document.querySelectorAll('.rating-input .star');
+        const commentInput = form ? form.querySelector('textarea') : null;
+
+        if (!form || !stars.length || !commentInput) return;
+
+        this.selectedRating = 5;
+        this.updateStarSelection();
+
+        stars.forEach(star => {
+            star.addEventListener('click', () => {
+                this.selectedRating = Number(star.dataset.rating) || 5;
+                this.updateStarSelection();
+            });
+        });
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+
+            if (!authManager || !authManager.isAuthenticated()) {
+                window.location.href = 'login.html';
+                return;
+            }
+
+            const comment = commentInput.value.trim();
+            if (!comment) {
+                this.showMessage('Пожалуйста, напишите текст отзыва.', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/products/${this.product.id}/reviews`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...authManager.getAuthHeaders()
+                    },
+                    body: JSON.stringify({ rating: this.selectedRating, comment })
+                });
+
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || 'Ошибка отправки отзыва');
+                }
+
+                this.showMessage('Спасибо! Отзыв отправлен.', 'success');
+                commentInput.value = '';
+                this.selectedRating = 5;
+                this.updateStarSelection();
+                this.loadReviews();
+            } catch (error) {
+                console.error('Ошибка отправки отзыва:', error);
+                this.showMessage(error.message, 'error');
+            }
+        });
+    }
+
+    updateStarSelection() {
+        const stars = document.querySelectorAll('.rating-input .star');
+        stars.forEach(star => {
+            const value = Number(star.dataset.rating) || 0;
+            star.textContent = value <= this.selectedRating ? '★' : '☆';
+            star.classList.toggle('active', value <= this.selectedRating);
+        });
+    }
+
+    escapeHtml(text) {
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    renderStars(value) {
+        const fullStars = Math.min(Math.max(value, 0), 5);
+        return '★'.repeat(fullStars) + '☆'.repeat(5 - fullStars);
     }
 
     setupTabs() {
@@ -242,20 +412,46 @@ class ProductManager {
 
         // Галерея изображений
         this.setupImageGallery();
+        this.setupReviewForm();
+    }
+
+    getProductGalleryUrls() {
+        if (!this.product) return [];
+        if (Array.isArray(this.product.gallery) && this.product.gallery.length) {
+            return this.product.gallery;
+        }
+        if (this.product.image_url) {
+            return [this.product.image_url];
+        }
+        return [];
     }
 
     renderThumbnails() {
-        const thumbnails = document.querySelectorAll('.thumbnail');
-        if (!thumbnails.length) return;
+        const thumbnailsContainer = document.querySelector('.thumbnails');
+        if (!thumbnailsContainer) return;
 
-        thumbnails.forEach((thumb, index) => {
-            thumb.innerHTML = `<img src="${this.getProductImageUrl()}" alt="${this.product.name} ${index + 1}" onerror="this.src='https://via.placeholder.com/80x80?text=Linomello'" />`;
-        });
+        const urls = this.getProductGalleryUrls();
+        if (!urls.length) {
+            thumbnailsContainer.innerHTML = `
+                <div class="thumbnail active">
+                    <div class="thumbnail-placeholder">🛋️</div>
+                </div>`;
+            return;
+        }
+
+        thumbnailsContainer.innerHTML = urls.map((url, index) => `
+            <div class="thumbnail ${index === 0 ? 'active' : ''}">
+                <img src="${url}" alt="${this.product.name} ${index + 1}" onerror="this.src='https://via.placeholder.com/80x80?text=Linomello'" />
+            </div>
+        `).join('');
+
+        this.setupImageGallery();
     }
 
     getProductImageUrl() {
-        if (this.product && this.product.image_url) {
-            return this.product.image_url;
+        const urls = this.getProductGalleryUrls();
+        if (urls.length) {
+            return urls[0];
         }
         return `https://via.placeholder.com/800x500?text=${encodeURIComponent(this.product ? this.product.name : 'Linomello')}`;
     }

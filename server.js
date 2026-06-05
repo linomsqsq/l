@@ -11,7 +11,7 @@ require('dotenv').config();
 
 const app = express();
 const PORT = process.env.PORT || 3005;
-const JWT_SECRET = 'linomello-secret-key-2024';
+const JWT_SECRET = process.env.JWT_SECRET || 'linomello-secret-key-2024';
 const YANDEX_API_KEY = process.env.YANDEX_API_KEY || '';
 
 // Middleware
@@ -429,16 +429,46 @@ function createAutoImageUrl(name, collection) {
     return `https://via.placeholder.com/800x500/9bbc22/243500?text=${safeText}`;
 }
 
+function parseProductGallery(product) {
+    if (!product) return [];
+    let gallery = [];
+    if (Array.isArray(product.gallery)) {
+        gallery = product.gallery;
+    } else if (typeof product.gallery === 'string' && product.gallery.trim()) {
+        try {
+            gallery = JSON.parse(product.gallery);
+        } catch (error) {
+            gallery = product.gallery.split(',').map(url => url.trim()).filter(Boolean);
+        }
+    }
+    return gallery;
+}
+
 async function enrichProductImage(product) {
     if (!product) return product;
+    const gallery = parseProductGallery(product);
+
     if (!product.image_url || product.image_url.trim() === '') {
+        if (gallery.length) {
+            return {
+                ...product,
+                image_url: gallery[0],
+                gallery
+            };
+        }
+
         const savedUrl = await downloadAndSaveProductImage(product);
         return {
             ...product,
-            image_url: savedUrl || createAutoImageUrl(product.name, product.collection_name)
+            image_url: savedUrl || createAutoImageUrl(product.name, product.collection_name),
+            gallery
         };
     }
-    return product;
+
+    return {
+        ...product,
+        gallery
+    };
 }
 
 async function downloadAndSaveProductImage(product) {
@@ -625,6 +655,39 @@ app.post('/api/admin/upload-product-image', authenticateToken, requireAdmin, upl
         url: imageUrl,
         filename: req.file.filename,
         size: req.file.size
+    });
+});
+
+app.post('/api/admin/upload-product-images', authenticateToken, requireAdmin, uploadProduct.array('images', 10), (req, res) => {
+    if (!req.files || !req.files.length) {
+        return res.status(400).json({ error: 'Файлы не загружены' });
+    }
+
+    const urls = req.files.map(file => `/images/products/${file.filename}`);
+    console.log('📸 Несколько изображений товара загружено:', urls);
+
+    res.json({
+        success: true,
+        urls,
+        files: req.files.map(file => ({ filename: file.filename, size: file.size }))
+    });
+});
+
+app.get('/api/admin/product-images', authenticateToken, requireAdmin, (req, res) => {
+    const imagesDir = path.join(__dirname, 'client', 'images', 'products');
+    fs.readdir(imagesDir, (err, files) => {
+        if (err) {
+            return res.status(500).json({ error: 'Ошибка чтения каталога изображений' });
+        }
+
+        const images = (files || [])
+            .filter(file => /\.(jpe?g|png|gif|webp)$/i.test(file))
+            .map(file => ({
+                filename: file,
+                url: `/images/products/${file}`
+            }));
+
+        res.json({ images });
     });
 });
 
@@ -1307,16 +1370,20 @@ app.get('/api/admin/products', authenticateToken, requireAdmin, (req, res) => {
 
 // Создать новый товар
 app.post('/api/admin/products', authenticateToken, requireAdmin, (req, res) => {
-    const { name, description, price, old_price, category_id, collection_id, material, dimensions, image_url, is_featured } = req.body;
+    const { name, description, price, old_price, category_id, collection_id, material, dimensions, image_url, gallery, is_featured } = req.body;
 
     if (!name || !price) return res.status(400).json({ error: 'Название и цена обязательны' });
 
-    const finalImageUrl = image_url && image_url.trim() ? image_url : createAutoImageUrl(name, '');
+    const galleryUrls = parseProductGallery({ gallery });
+    const galleryJson = galleryUrls.length ? JSON.stringify(galleryUrls) : null;
+    const finalImageUrl = image_url && image_url.trim()
+        ? image_url
+        : (galleryUrls.length ? galleryUrls[0] : createAutoImageUrl(name, ''));
 
     db.run(
-        `INSERT INTO products (name, description, price, old_price, category_id, collection_id, material, dimensions, image_url, is_featured, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
-        [name, description, price, old_price || price, category_id, collection_id, material, dimensions, finalImageUrl, is_featured ? 1 : 0],
+        `INSERT INTO products (name, description, price, old_price, category_id, collection_id, material, dimensions, image_url, gallery, is_featured, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+        [name, description, price, old_price || price, category_id, collection_id, material, dimensions, finalImageUrl, galleryJson, is_featured ? 1 : 0],
         function(err) {
             if (err) return res.status(500).json({ error: 'Ошибка создания товара' });
             res.json({ message: 'Товар создан', productId: this.lastID });
@@ -1327,12 +1394,17 @@ app.post('/api/admin/products', authenticateToken, requireAdmin, (req, res) => {
 // Обновить товар
 app.put('/api/admin/products/:id', authenticateToken, requireAdmin, (req, res) => {
     const { id } = req.params;
-    const { name, description, price, old_price, category_id, collection_id, material, dimensions, image_url, is_featured } = req.body;
-    const finalImageUrl = image_url && image_url.trim() ? image_url : createAutoImageUrl(name, '');
+    const { name, description, price, old_price, category_id, collection_id, material, dimensions, image_url, gallery, is_featured } = req.body;
+
+    const galleryUrls = parseProductGallery({ gallery });
+    const galleryJson = galleryUrls.length ? JSON.stringify(galleryUrls) : null;
+    const finalImageUrl = image_url && image_url.trim()
+        ? image_url
+        : (galleryUrls.length ? galleryUrls[0] : createAutoImageUrl(name, ''));
 
     db.run(
-        `UPDATE products SET name=?, description=?, price=?, old_price=?, category_id=?, collection_id=?, material=?, dimensions=?, image_url=?, is_featured=? WHERE id=?`,
-        [name, description, price, old_price || price, category_id, collection_id, material, dimensions, finalImageUrl, is_featured ? 1 : 0, id],
+        `UPDATE products SET name=?, description=?, price=?, old_price=?, category_id=?, collection_id=?, material=?, dimensions=?, image_url=?, gallery=?, is_featured=? WHERE id=?`,
+        [name, description, price, old_price || price, category_id, collection_id, material, dimensions, finalImageUrl, galleryJson, is_featured ? 1 : 0, id],
         function(err) {
             if (err) return res.status(500).json({ error: 'Ошибка обновления товара' });
             if (this.changes === 0) return res.status(404).json({ error: 'Товар не найден' });
@@ -1365,6 +1437,16 @@ app.get('/api/admin/categories', authenticateToken, requireAdmin, (req, res) => 
     db.all('SELECT * FROM categories ORDER BY name', (err, categories) => {
         if (err) return res.status(500).json({ error: 'Ошибка базы данных' });
         res.json({ categories });
+    });
+});
+
+// Получить одну категорию по id
+app.get('/api/admin/categories/:id', authenticateToken, requireAdmin, (req, res) => {
+    const { id } = req.params;
+    db.get('SELECT * FROM categories WHERE id = ?', [id], (err, category) => {
+        if (err) return res.status(500).json({ error: 'Ошибка базы данных' });
+        if (!category) return res.status(404).json({ error: 'Категория не найдена' });
+        res.json({ category });
     });
 });
 
@@ -1431,13 +1513,13 @@ app.get('/api/admin/collections', authenticateToken, requireAdmin, (req, res) =>
 
 // Создать коллекцию
 app.post('/api/admin/collections', authenticateToken, requireAdmin, (req, res) => {
-    const { name, description, image_url, is_active } = req.body;
+    const { name, description, image_url } = req.body;
 
     if (!name) return res.status(400).json({ error: 'Название коллекции обязательно' });
 
     db.run(
-        'INSERT INTO collections (name, description, image_url, is_active) VALUES (?, ?, ?, ?)',
-        [name, description || '', image_url || '', is_active ? 1 : 0],
+        'INSERT INTO collections (name, description, image_url) VALUES (?, ?, ?)',
+        [name, description || '', image_url || ''],
         function(err) {
             if (err) return res.status(500).json({ error: 'Ошибка создания коллекции' });
             res.json({ message: 'Коллекция создана', collectionId: this.lastID });
@@ -1448,17 +1530,29 @@ app.post('/api/admin/collections', authenticateToken, requireAdmin, (req, res) =
 // Обновить коллекцию
 app.put('/api/admin/collections/:id', authenticateToken, requireAdmin, (req, res) => {
     const { id } = req.params;
-    const { name, description, image_url, is_active } = req.body;
+    const { name, description, image_url } = req.body;
+
+    if (!name) return res.status(400).json({ error: 'Название коллекции обязательно' });
 
     db.run(
-        'UPDATE collections SET name=?, description=?, image_url=?, is_active=? WHERE id=?',
-        [name, description || '', image_url || '', is_active ? 1 : 0, id],
+        'UPDATE collections SET name=?, description=?, image_url=? WHERE id=?',
+        [name, description || '', image_url || '', id],
         function(err) {
             if (err) return res.status(500).json({ error: 'Ошибка обновления коллекции' });
             if (this.changes === 0) return res.status(404).json({ error: 'Коллекция не найдена' });
             res.json({ message: 'Коллекция обновлена' });
         }
     );
+});
+
+// Получить одну коллекцию по id
+app.get('/api/admin/collections/:id', authenticateToken, requireAdmin, (req, res) => {
+    const { id } = req.params;
+    db.get('SELECT * FROM collections WHERE id = ?', [id], (err, collection) => {
+        if (err) return res.status(500).json({ error: 'Ошибка базы данных' });
+        if (!collection) return res.status(404).json({ error: 'Коллекция не найдена' });
+        res.json({ collection });
+    });
 });
 
 // Удалить коллекцию

@@ -73,22 +73,35 @@ class FurnitureApp {
         if (!grid) return;
 
         grid.innerHTML = this.products.map(product => {
-            const discount = product.old_price ? Math.round((1 - product.price / product.old_price) * 100) : 0;
+            const imageUrl = product.image_url && product.image_url.trim() 
+                ? (product.image_url.startsWith('http') ? product.image_url : `/${product.image_url.replace(/^\/+/, '')}`)
+                : `https://via.placeholder.com/480x360/8B7355/FFFFFF?text=${encodeURIComponent(product.name)}`;
+            const collectionName = product.collection_name || 'Linomello';
+            const categoryName = product.category_name || 'Мебель';
+                
             return `
-                <div class="product-card">
+                <div class="product-card" onclick="window.location.href='product.html?id=${product.id}'" style="cursor: pointer;">
                     <div class="product-image">
-                        <img src="${product.image_url || `https://via.placeholder.com/480x320?text=${encodeURIComponent(product.name)}`}" alt="${product.name}" onerror="this.style.display='none'; this.parentElement.innerHTML='🛋️'" />
-                        ${discount > 0 ? `<span class="product-badge">-${discount}%</span>` : ''}
+                        <img src="${imageUrl}" alt="${product.name}" loading="lazy" />
                     </div>
                     <div class="product-info">
-                        <p class="product-brand">${product.category_name || product.collection_name || 'Премиум мебель'}</p>
+                        <div class="product-category-line">
+                            <span class="product-category">${categoryName}</span>
+                            <span class="product-collection">${collectionName}</span>
+                        </div>
                         <h3 class="product-name">${product.name}</h3>
-                        <p>${product.description || product.material || 'Премиальная мебель из натуральных материалов'}</p>
                         <div class="product-price-block">
                             <span class="product-price">${this.formatPrice(product.price)} ₽</span>
                             ${product.old_price ? `<span class="product-old-price">${this.formatPrice(product.old_price)} ₽</span>` : ''}
                         </div>
-                        <button class="btn-small" onclick="furnitureApp.viewProduct(${product.id})">Подробнее</button>
+                        <div class="product-actions-row">
+                            <button class="btn-details" onclick="event.stopPropagation(); window.location.href='product.html?id=${product.id}'">
+                                Подробнее
+                            </button>
+                            <button class="btn-add-to-cart" onclick="event.stopPropagation(); window.addToCart(${product.id})">
+                                <span>В корзину</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
             `;
@@ -255,20 +268,28 @@ class FurnitureApp {
             document.getElementById('featuredProducts').innerHTML = demoProducts.map(product => {
                 const discount = product.old_price ? Math.round((1 - product.price / product.old_price) * 100) : 0;
                 return `
-                    <div class="product-card">
+                    <div class="product-card" onclick="window.location.href='product.html?id=${product.id}'" style="cursor: pointer;">
                         <div class="product-image">
-                            <img src="${product.image_url}" alt="${product.name}" onerror="this.style.display='none'; this.parentElement.innerHTML='🛋️'" />
-                            ${discount > 0 ? `<span class="product-badge">-${discount}%</span>` : ''}
+                            <img src="${product.image_url}" alt="${product.name}" loading="lazy" />
                         </div>
                         <div class="product-info">
-                            <p class="product-brand">${product.category_name || product.collection_name || 'Премиум мебель'}</p>
+                            <div class="product-category-line">
+                                <span class="product-category">${product.category_name || 'Мебель'}</span>
+                                <span class="product-collection">${product.collection_name || 'Linomello'}</span>
+                            </div>
                             <h3 class="product-name">${product.name}</h3>
-                            <p>${product.description}</p>
                             <div class="product-price-block">
                                 <span class="product-price">${this.formatPrice(product.price)} ₽</span>
                                 ${product.old_price ? `<span class="product-old-price">${this.formatPrice(product.old_price)} ₽</span>` : ''}
                             </div>
-                            <button class="btn-small" onclick="furnitureApp.viewProduct(${product.id})">Подробнее</button>
+                            <div class="product-actions-row">
+                                <button class="btn-details" onclick="event.stopPropagation(); window.location.href='product.html?id=${product.id}'">
+                                    Подробнее
+                                </button>
+                                <button class="btn-add-to-cart" onclick="event.stopPropagation(); window.addToCart(${product.id})">
+                                    <span>В корзину</span>
+                                </button>
+                            </div>
                         </div>
                     </div>
                 `;

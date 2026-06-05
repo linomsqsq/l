@@ -1,105 +1,250 @@
-class LoginManager {
+﻿class AuthPageManager {
     constructor() {
-        this.form = document.getElementById('loginForm');
-        this.emailInput = document.getElementById('email');
-        this.passwordInput = document.getElementById('password');
-        this.submitBtn = this.form.querySelector('.btn-auth');
+        this.loginForm = document.getElementById('loginForm');
+        this.registerForm = document.getElementById('registerForm');
+        this.tabButtons = document.querySelectorAll('.tab-btn');
+        this.authTitle = document.getElementById('authTitle');
+        this.authSubtitle = document.getElementById('authSubtitle');
+        this.loginPasswordInput = document.getElementById('loginPassword');
+        this.registerPasswordInput = document.getElementById('registerPassword');
+        this.confirmPasswordInput = document.getElementById('confirmPassword');
+        this.loginSubmitBtn = this.loginForm.querySelector('.btn-auth');
+        this.registerSubmitBtn = this.registerForm.querySelector('.btn-auth');
         this.init();
     }
 
     init() {
         this.setupEventListeners();
-        
-        // Если пользователь уже авторизован, перенаправляем
+
         if (authManager.isAuthenticated()) {
             window.location.href = 'profile.html';
+            return;
+        }
+
+        const mode = new URLSearchParams(window.location.search).get('mode');
+        if (mode === 'register') {
+            this.showRegisterForm();
+        } else {
+            this.showLoginForm();
         }
     }
 
     setupEventListeners() {
-        this.form.addEventListener('submit', (e) => this.handleSubmit(e));
-        
-        // Переключение видимости пароля
-        const toggleBtn = this.form.querySelector('.toggle-password');
-        if (toggleBtn) {
-            toggleBtn.addEventListener('click', () => this.togglePasswordVisibility());
+        this.loginForm.addEventListener('submit', (e) => this.handleLoginSubmit(e));
+        this.registerForm.addEventListener('submit', (e) => this.handleRegisterSubmit(e));
+
+        this.tabButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                if (button.dataset.mode === 'register') {
+                    this.showRegisterForm();
+                } else {
+                    this.showLoginForm();
+                }
+            });
+        });
+
+        const loginToggle = this.loginForm.querySelector('.toggle-password');
+        if (loginToggle) {
+            loginToggle.addEventListener('click', () => this.togglePasswordVisibility(this.loginPasswordInput, loginToggle));
         }
 
-        // Социальные кнопки
-        const socialButtons = this.form.querySelectorAll('.btn-social');
-        socialButtons.forEach(btn => {
-            btn.addEventListener('click', (e) => this.handleSocialLogin(e));
+        this.registerPasswordInput.addEventListener('input', () => this.updatePasswordStrength());
+        this.confirmPasswordInput.addEventListener('input', () => this.validatePasswordMatch());
+
+        document.querySelectorAll('.auth-form .btn-social').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const provider = e.currentTarget.classList.contains('btn-google') ? 'google' : 'yandex';
+                this.showFormMessage(this.getActiveForm(), `Вход через ${provider} временно недоступен`, 'warning');
+            });
         });
     }
 
-    async handleSubmit(e) {
-    e.preventDefault();
-    
-    if (!this.validateForm()) {
-        return;
+    getActiveForm() {
+        return this.loginForm.classList.contains('active') ? this.loginForm : this.registerForm;
     }
 
-    this.setLoading(true);
+    showLoginForm() {
+        this.loginForm.classList.add('active');
+        this.registerForm.classList.remove('active');
+        this.tabButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.mode === 'login'));
+        this.authTitle.textContent = 'Вход в аккаунт';
+        this.authSubtitle.textContent = 'Войдите в свой аккаунт для управления заказами';
+        history.replaceState(null, '', 'login.html?mode=login');
+    }
 
-    const formData = {
-        email: this.emailInput.value.trim(),
-        password: this.passwordInput.value
-    };
+    showRegisterForm() {
+        this.loginForm.classList.remove('active');
+        this.registerForm.classList.add('active');
+        this.tabButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.mode === 'register'));
+        this.authTitle.textContent = 'Создать аккаунт';
+        this.authSubtitle.textContent = 'Присоединяйтесь к сообществу Linomello';
+        history.replaceState(null, '', 'login.html?mode=register');
+    }
 
-    try {
-        const result = await authManager.login(formData.email, formData.password);
+    async handleLoginSubmit(e) {
+        e.preventDefault();
+        if (!this.validateLoginForm()) return;
 
-        if (result.success) {
-            this.showSuccess('Успешный вход!');
-            setTimeout(() => {
-                const returnUrl = new URLSearchParams(window.location.search).get('return') || 'profile.html';
-                window.location.href = returnUrl;
-            }, 1000);
-        } else {
-            this.showError(result.error || 'Ошибка входа');
+        this.setLoading(this.loginSubmitBtn, true);
+
+        const formData = {
+            email: document.getElementById('loginEmail').value.trim(),
+            password: this.loginPasswordInput.value
+        };
+
+        try {
+            const result = await authManager.login(formData.email, formData.password);
+            if (result.success) {
+                this.showFormMessage(this.loginForm, 'Успешный вход!', 'success');
+                setTimeout(() => {
+                    const returnUrl = new URLSearchParams(window.location.search).get('return') || 'profile.html';
+                    window.location.href = returnUrl;
+                }, 1000);
+            } else {
+                this.showFormMessage(this.loginForm, result.error || 'Ошибка входа', 'error');
+            }
+        } catch (error) {
+            this.showFormMessage(this.loginForm, 'Ошибка соединения с сервером', 'error');
+            console.error('Login error:', error);
+        } finally {
+            this.setLoading(this.loginSubmitBtn, false);
         }
-    } catch (error) {
-        this.showError('Ошибка соединения с сервером');
-        console.error('Login error:', error);
-    } finally {
-        this.setLoading(false);
     }
-}
 
-    validateForm() {
+    async handleRegisterSubmit(e) {
+        e.preventDefault();
+        if (!this.validateRegisterForm()) return;
+
+        this.setLoading(this.registerSubmitBtn, true);
+
+        const formData = {
+            firstName: document.getElementById('firstName').value.trim(),
+            lastName: document.getElementById('lastName').value.trim(),
+            email: document.getElementById('registerEmail').value.trim(),
+            phone: document.getElementById('phone').value.trim(),
+            password: this.registerPasswordInput.value
+        };
+
+        try {
+            const result = await authManager.register(formData);
+            if (result.success) {
+                this.showFormMessage(this.registerForm, 'Регистрация успешна! Добро пожаловать!', 'success');
+                setTimeout(() => {
+                    window.location.href = 'profile.html';
+                }, 1500);
+            } else {
+                this.showFormMessage(this.registerForm, result.error || 'Ошибка регистрации', 'error');
+            }
+        } catch (error) {
+            this.showFormMessage(this.registerForm, 'Ошибка соединения с сервером', 'error');
+            console.error('Register error:', error);
+        } finally {
+            this.setLoading(this.registerSubmitBtn, false);
+        }
+    }
+
+    validateLoginForm() {
         let isValid = true;
         const errors = [];
+        const email = document.getElementById('loginEmail').value.trim();
+        const password = this.loginPasswordInput.value;
 
-        // Валидация email
-        const email = this.emailInput.value.trim();
         if (!email) {
             errors.push('Email обязателен');
-            this.highlightError(this.emailInput);
+            this.highlightError(document.getElementById('loginEmail'));
             isValid = false;
         } else if (!this.isValidEmail(email)) {
             errors.push('Введите корректный email');
-            this.highlightError(this.emailInput);
+            this.highlightError(document.getElementById('loginEmail'));
             isValid = false;
         } else {
-            this.clearError(this.emailInput);
+            this.clearError(document.getElementById('loginEmail'));
         }
 
-        // Валидация пароля
-        const password = this.passwordInput.value;
         if (!password) {
             errors.push('Пароль обязателен');
-            this.highlightError(this.passwordInput);
+            this.highlightError(this.loginPasswordInput);
             isValid = false;
         } else if (password.length < 6) {
             errors.push('Пароль должен содержать минимум 6 символов');
-            this.highlightError(this.passwordInput);
+            this.highlightError(this.loginPasswordInput);
             isValid = false;
         } else {
-            this.clearError(this.passwordInput);
+            this.clearError(this.loginPasswordInput);
         }
 
-        if (errors.length > 0) {
-            this.showError(errors.join('<br>'));
+        if (errors.length) {
+            this.showFormMessage(this.loginForm, errors.join('<br>'), 'error');
+        }
+
+        return isValid;
+    }
+
+    validateRegisterForm() {
+        let isValid = true;
+        const errors = [];
+        const firstName = document.getElementById('firstName').value.trim();
+        const lastName = document.getElementById('lastName').value.trim();
+        const email = document.getElementById('registerEmail').value.trim();
+        const password = this.registerPasswordInput.value;
+        const confirmPassword = this.confirmPasswordInput.value;
+        const agreement = document.querySelector('input[name="agreement"]');
+
+        if (!firstName) {
+            errors.push('Имя обязательно');
+            this.highlightError(document.getElementById('firstName'));
+            isValid = false;
+        } else {
+            this.clearError(document.getElementById('firstName'));
+        }
+
+        if (!lastName) {
+            errors.push('Фамилия обязательна');
+            this.highlightError(document.getElementById('lastName'));
+            isValid = false;
+        } else {
+            this.clearError(document.getElementById('lastName'));
+        }
+
+        if (!email) {
+            errors.push('Email обязателен');
+            this.highlightError(document.getElementById('registerEmail'));
+            isValid = false;
+        } else if (!this.isValidEmail(email)) {
+            errors.push('Введите корректный email');
+            this.highlightError(document.getElementById('registerEmail'));
+            isValid = false;
+        } else {
+            this.clearError(document.getElementById('registerEmail'));
+        }
+
+        if (!password) {
+            errors.push('Пароль обязателен');
+            this.highlightError(this.registerPasswordInput);
+            isValid = false;
+        } else if (password.length < 6) {
+            errors.push('Пароль должен содержать минимум 6 символов');
+            this.highlightError(this.registerPasswordInput);
+            isValid = false;
+        } else {
+            this.clearError(this.registerPasswordInput);
+        }
+
+        if (password !== confirmPassword) {
+            errors.push('Пароли не совпадают');
+            this.highlightError(this.confirmPasswordInput);
+            isValid = false;
+        } else {
+            this.clearError(this.confirmPasswordInput);
+        }
+
+        if (!agreement || !agreement.checked) {
+            errors.push('Необходимо согласие с условиями использования');
+            isValid = false;
+        }
+
+        if (errors.length) {
+            this.showFormMessage(this.registerForm, errors.join('<br>'), 'error');
         }
 
         return isValid;
@@ -111,52 +256,84 @@ class LoginManager {
     }
 
     highlightError(input) {
-        input.classList.add('error');
+        if (input) input.classList.add('error');
     }
 
     clearError(input) {
-        input.classList.remove('error');
+        if (input) input.classList.remove('error');
     }
 
-    togglePasswordVisibility() {
-        const type = this.passwordInput.type === 'password' ? 'text' : 'password';
-        this.passwordInput.type = type;
-        
-        const toggleBtn = this.form.querySelector('.toggle-password');
-        toggleBtn.textContent = type === 'password' ? '👁️' : '👁️‍🗨️';
+    togglePasswordVisibility(input, button) {
+        const type = input.type === 'password' ? 'text' : 'password';
+        input.type = type;
+        button.textContent = type === 'password' ? '👁️' : '👁️‍🗨️';
     }
 
-    handleSocialLogin(e) {
-        const provider = e.target.classList.contains('btn-google') ? 'google' : 'yandex';
-        this.showMessage(`Вход через ${provider} временно недоступен`, 'warning');
+    updatePasswordStrength() {
+        const password = this.registerPasswordInput.value;
+        const strengthBar = document.querySelector('.strength-fill');
+        const strengthText = document.querySelector('.strength-text');
+        let strength = 0;
+        let text = 'Слабый пароль';
+        let color = '#ff4444';
+
+        if (password.length >= 6) strength++;
+        if (password.match(/[a-z]/) && password.match(/[A-Z]/)) strength++;
+        if (password.match(/\d/)) strength++;
+        if (password.match(/[^a-zA-Z\d]/)) strength++;
+
+        switch (strength) {
+            case 1:
+                text = 'Слабый пароль';
+                color = '#ff4444';
+                break;
+            case 2:
+                text = 'Средний пароль';
+                color = '#ffaa00';
+                break;
+            case 3:
+                text = 'Хороший пароль';
+                color = '#ffdd00';
+                break;
+            case 4:
+                text = 'Надежный пароль';
+                color = '#00c851';
+                break;
+        }
+
+        strengthBar.style.width = `${strength * 25}%`;
+        strengthBar.style.background = color;
+        strengthText.textContent = text;
+        strengthText.style.color = color;
     }
 
-    setLoading(loading) {
-        const btnText = this.submitBtn.querySelector('.btn-text');
-        const btnLoading = this.submitBtn.querySelector('.btn-loading');
-        
-        if (loading) {
-            btnText.style.display = 'none';
-            btnLoading.style.display = 'inline';
-            this.submitBtn.disabled = true;
-        } else {
-            btnText.style.display = 'inline';
-            btnLoading.style.display = 'none';
-            this.submitBtn.disabled = false;
+    validatePasswordMatch() {
+        const password = this.registerPasswordInput.value;
+        const confirmPassword = this.confirmPasswordInput.value;
+
+        if (confirmPassword && password !== confirmPassword) {
+            this.highlightError(this.confirmPasswordInput);
+        } else if (confirmPassword) {
+            this.clearError(this.confirmPasswordInput);
         }
     }
 
-    showSuccess(message) {
-        this.showMessage(message, 'success');
+    setLoading(button, loading) {
+        const btnText = button.querySelector('.btn-text');
+        const btnLoading = button.querySelector('.btn-loading');
+        if (loading) {
+            btnText.style.display = 'none';
+            btnLoading.style.display = 'inline';
+            button.disabled = true;
+        } else {
+            btnText.style.display = 'inline';
+            btnLoading.style.display = 'none';
+            button.disabled = false;
+        }
     }
 
-    showError(message) {
-        this.showMessage(message, 'error');
-    }
-
-    showMessage(message, type = 'info') {
-        // Удаляем существующие сообщения
-        const existingMessage = document.querySelector('.auth-message');
+    showFormMessage(form, message, type = 'info') {
+        const existingMessage = form.querySelector('.auth-message');
         if (existingMessage) {
             existingMessage.remove();
         }
@@ -164,15 +341,7 @@ class LoginManager {
         const messageDiv = document.createElement('div');
         messageDiv.className = `auth-message auth-message-${type}`;
         messageDiv.innerHTML = message;
-
-        // Стили для сообщения
-        messageDiv.style.cssText = `
-            padding: 15px;
-            margin: 20px 0;
-            border-radius: 5px;
-            text-align: center;
-            font-weight: 500;
-        `;
+        messageDiv.style.cssText = `padding: 15px; margin: 20px 0; border-radius: 5px; text-align: center; font-weight: 500;`;
 
         if (type === 'success') {
             messageDiv.style.background = '#d4edda';
@@ -188,18 +357,15 @@ class LoginManager {
             messageDiv.style.border = '1px solid #ffeaa7';
         }
 
-        this.form.insertBefore(messageDiv, this.form.firstChild);
+        form.insertBefore(messageDiv, form.firstChild);
 
-        // Автоматическое скрытие для success сообщений
         if (type === 'success') {
-            setTimeout(() => {
-                messageDiv.remove();
-            }, 3000);
+            setTimeout(() => messageDiv.remove(), 3000);
         }
     }
 }
 
 // Инициализация при загрузке страницы
 document.addEventListener('DOMContentLoaded', () => {
-    new LoginManager();
+    new AuthPageManager();
 });

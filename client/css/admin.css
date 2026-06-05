@@ -217,6 +217,11 @@ body {
     transition: background 0.2s;
 }
 
+.table-row.categories-row,
+.table-row.collections-row {
+    grid-template-columns: 80px 2fr 3fr 150px;
+}
+
 .table-row:last-child {
     border-bottom: none;
 }

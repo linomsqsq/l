@@ -21,16 +21,25 @@ class OrdersManager {
                 headers: authManager.getAuthHeaders()
             });
 
-            if (response.ok) {
-                const data = await response.json();
-                this.orders = data.orders;
-            } else {
-                throw new Error('Ошибка загрузки заказов');
+            if (!response.ok) {
+                if (response.status === 401 || response.status === 403) {
+                    this.showMessage('Сессия устарела. Пожалуйста, войдите снова.', 'error');
+                    authManager.logout();
+                    return;
+                }
+                const errData = await response.json().catch(() => ({}));
+                throw new Error(errData.error || 'Ошибка загрузки заказов');
             }
+
+            const data = await response.json();
+            this.orders = Array.isArray(data.orders) ? data.orders : [];
         } catch (error) {
             console.error('Ошибка загрузки заказов:', error);
-            // Демо-данные для тестирования
-            this.orders = this.getDemoOrders();
+            this.orders = [];
+            const message = error.message && (error.message.includes('Failed to fetch') || error.message.includes('NetworkError'))
+                ? 'Не удалось подключиться к серверу. Убедитесь, что backend запущен и откройте сайт через http://localhost:3005.'
+                : 'Не удалось загрузить заказы. Попробуйте позже.';
+            this.showMessage(message, 'error');
         }
 
         this.applyFilter(this.currentFilter);

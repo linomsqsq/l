@@ -292,30 +292,48 @@ class CatalogManager {
         const startIndex = (this.currentPage - 1) * this.pageSize;
         const pageItems = this.filteredProducts.slice(startIndex, startIndex + this.pageSize);
 
-        grid.innerHTML = pageItems.map(product => `
-            <div class="product-card">
-                <div class="product-image">
-                    <img src="${this.getProductImageUrl(product)}" alt="${product.name}" onerror="this.src='https://via.placeholder.com/480x320?text=Linomello'" />
-                </div>
-                <div class="product-content">
-                    <h3 class="product-title">${product.name}</h3>
-                    <p class="product-category">${product.category_name} • ${product.collection_name}</p>
-                    <p class="product-material">${product.material || ''}</p>
-                    <div class="product-price">
-                        <span class="current-price">${this.formatPrice(product.price)} ₽</span>
-                        ${product.old_price ? `<span class="old-price">${this.formatPrice(product.old_price)} ₽</span>` : ''}
+        grid.innerHTML = pageItems.map(product => {
+            const discount = product.old_price ? Math.round((1 - product.price / product.old_price) * 100) : 0;
+            const galleryUrls = this.getProductGalleryUrls(product);
+            const collectionName = product.collection_name || 'Linomello';
+            const categoryName = product.category_name || 'Мебель';
+            
+            // Фильтрация изображений - только мебельные фото
+            let imageUrl = this.getProductImageUrl(product);
+            const isGoodImage = imageUrl && !imageUrl.includes('placeholder') && 
+                               !imageUrl.toLowerCase().includes('anime');
+            
+            if (!isGoodImage) {
+                imageUrl = `https://via.placeholder.com/480x360/8B7355/FFFFFF?text=${encodeURIComponent(product.name)}`;
+            }
+
+            return `
+                <div class="product-card" onclick="window.location.href='product.html?id=${product.id}'" style="cursor: pointer;">
+                    <div class="product-image">
+                        <img src="${imageUrl}" alt="${product.name}" loading="lazy" />
                     </div>
-                    <div class="product-actions">
-                        <button class="btn btn-primary" onclick="window.catalogManager.viewProduct(${product.id})">
-                            Подробнее
-                        </button>
-                        <button class="btn btn-secondary" onclick="addToCart(${product.id})">
-                            В корзину
-                        </button>
+                    <div class="product-info">
+                        <div class="product-category-line">
+                            <span class="product-category">${categoryName}</span>
+                            <span class="product-collection">${collectionName}</span>
+                        </div>
+                        <h3 class="product-name">${product.name}</h3>
+                        <div class="product-price-block">
+                            <span class="product-price">${this.formatPrice(product.price)} ₽</span>
+                            ${product.old_price ? `<span class="product-old-price">${this.formatPrice(product.old_price)} ₽</span>` : ''}
+                        </div>
+                        <div class="product-actions-row">
+                            <button class="btn-details" onclick="event.stopPropagation(); window.location.href='product.html?id=${product.id}'">
+                                Подробнее
+                            </button>
+                            <button class="btn-add-to-cart" onclick="event.stopPropagation(); window.addToCart(${product.id})">
+                                <span>В корзину</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
-            </div>
-        `).join('');
+            `;
+        }).join('');
 
         this.renderPagination();
     }
@@ -371,11 +389,43 @@ class CatalogManager {
         };
     }
 
-    getProductImageUrl(product) {
-        if (product.image_url) {
-            return product.image_url;
+    getProductGalleryUrls(product) {
+        if (!product) return [];
+
+        if (Array.isArray(product.gallery) && product.gallery.length) {
+            return product.gallery.filter(url => typeof url === 'string' && url.trim());
         }
-        return `https://via.placeholder.com/480x320?text=${encodeURIComponent(product.name)}`;
+        if (typeof product.gallery === 'string' && product.gallery.trim()) {
+            try {
+                const parsed = JSON.parse(product.gallery);
+                if (Array.isArray(parsed)) {
+                    return parsed.filter(url => typeof url === 'string' && url.trim());
+                }
+            } catch (error) {
+                return product.gallery.split(',').map(url => url.trim()).filter(Boolean);
+            }
+        }
+        return [];
+    }
+
+    getProductImageUrl(product) {
+        const gallery = this.getProductGalleryUrls(product);
+        if (gallery.length) {
+            const goodImage = gallery.find(url => url && !url.toLowerCase().includes('anime'));
+            if (goodImage) return goodImage;
+        }
+        if (product.image_url && product.image_url.trim()) {
+            // Фильтруем некорректные изображения
+            if (product.image_url.toLowerCase().includes('anime')) {
+                return `https://via.placeholder.com/480x360/8B7355/FFFFFF?text=${encodeURIComponent(product.name)}`;
+            }
+            let url = product.image_url;
+            if (!url.startsWith('http') && !url.startsWith('/')) {
+                url = '/' + url;
+            }
+            return url;
+        }
+        return `https://via.placeholder.com/480x360/8B7355/FFFFFF?text=${encodeURIComponent(product.name)}`;
     }
 
     getProductIcon(category) {
@@ -403,15 +453,6 @@ class CatalogManager {
 
     viewProduct(productId) {
         window.location.href = `product.html?id=${productId}`;
-    }
-
-    addToCart(productId) {
-        if (typeof cartManager !== 'undefined') {
-            cartManager.addToCart(productId);
-        } else {
-            console.error('Cart manager не инициализирован');
-            alert('Ошибка при добавлении товара в корзину');
-        }
     }
 }
 

@@ -19,7 +19,7 @@ class AdminPanelModern {
             return;
         }
 
-        console.log('✅ Админ авторизован:', authManager.currentUser?.email);
+        this.showMessage('Админ авторизован', 'success');
         this.setupNavigation();
         await this.loadDashboard();
         this.setupEventListeners();
@@ -83,7 +83,6 @@ class AdminPanelModern {
             document.getElementById('totalRevenue').textContent = (stats.totalRevenue || 0) + ' ₽';
 
             await this.loadRecentOrders();
-            console.log('📊 Дашборд загружен');
         } catch (error) {
             console.error('Ошибка загрузки дашборда:', error);
             document.getElementById('totalUsers').textContent = '—';
@@ -133,7 +132,7 @@ class AdminPanelModern {
                     <div>#${order.id}</div>
                     <div>${customerLabel}</div>
                     <div>${order.total_amount} ₽</div>
-                    <div><span class="order-status ${order.status}">${order.status}</span></div>
+                    <div><span class="order-status ${order.status}">${this.orderStatusLabel(order.status)}</span></div>
                     <div>${new Date(order.created_at).toLocaleDateString('ru-RU')}</div>
                     <div></div>
                 </div>
@@ -156,21 +155,21 @@ class AdminPanelModern {
             }
 
             const csv = [
-                ['ID', 'Клиент', 'Сумма', 'Статус', 'Дата']
+                ['ID заказа', 'Клиент', 'Сумма', 'Статус', 'Дата']
             ].concat(orders.map(order => [
                 order.id,
                 `${order.first_name || ''} ${order.last_name || ''}`.trim() || 'Гость',
                 `${order.total_amount} ₽`,
-                order.status,
+                this.orderStatusLabel(order.status),
                 new Date(order.created_at).toLocaleString('ru-RU')
             ].map(value => `"${String(value).replace(/"/g, '""')}"`)));
 
-            const csvContent = csv.map(row => row.join(',')).join('\n');
+            const csvContent = '\uFEFF' + csv.map(row => row.join(';')).join('\r\n');
             const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = url;
-            link.download = 'admin_orders.csv';
+            link.download = 'заказы.csv';
             document.body.appendChild(link);
             link.click();
             link.remove();
@@ -228,7 +227,7 @@ class AdminPanelModern {
 
         const statuses = ['pending', 'confirmed', 'production', 'ready', 'shipped', 'delivered', 'cancelled'];
         const options = statuses.map(status => `
-            <option value="${status}" ${order.status === status ? 'selected' : ''}>${status}</option>
+            <option value="${status}" ${order.status === status ? 'selected' : ''}>${this.orderStatusLabel(status)}</option>
         `).join('');
 
         const modal = document.createElement('div');
@@ -393,9 +392,14 @@ class AdminPanelModern {
             return;
         }
 
-        table.innerHTML = categories.map(cat => `
-            <div class="table-row">
-                <div>#${cat.id}</div>
+        table.innerHTML = `<div class="table-row categories-row">
+                <div><strong>Изображение</strong></div>
+                <div><strong>Название</strong></div>
+                <div><strong>Описание</strong></div>
+                <div><strong>Действия</strong></div>
+            </div>` + categories.map(cat => `
+            <div class="table-row categories-row">
+                <div><img src="${cat.image_url || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2250%22 height=%2250%22%3E%3Crect fill=%22%23f0f0f0%22 width=%2250%22 height=%2250%22/%3E%3Ctext x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22 font-family=%22Arial%22 font-size=%2224%22%3E📁%3C/text%3E%3C/svg%3E'}" alt="${cat.name}" class="admin-table-img" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2250%22 height=%2250%22%3E%3Crect fill=%22%23f0f0f0%22 width=%2250%22 height=%2250%22/%3E%3Ctext x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22 font-family=%22Arial%22 font-size=%2224%22%3E📁%3C/text%3E%3C/svg%3E'"></div>
                 <div><strong>${cat.name}</strong></div>
                 <div>${cat.description || '-'}</div>
                 <div class="admin-table-actions">
@@ -436,9 +440,14 @@ class AdminPanelModern {
             return;
         }
 
-        table.innerHTML = collections.map(col => `
-            <div class="table-row">
-                <div>#${col.id}</div>
+        table.innerHTML = `<div class="table-row collections-row">
+                <div><strong>Изображение</strong></div>
+                <div><strong>Название</strong></div>
+                <div><strong>Описание</strong></div>
+                <div><strong>Действия</strong></div>
+            </div>` + collections.map(col => `
+            <div class="table-row collections-row">
+                <div><img src="${col.image_url || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2250%22 height=%2250%22%3E%3Crect fill=%22%23f0f0f0%22 width=%2250%22 height=%2250%22/%3E%3Ctext x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22 font-family=%22Arial%22 font-size=%2224%22%3E🎨%3C/text%3E%3C/svg%3E'}" alt="${col.name}" class="admin-table-img" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2250%22 height=%2250%22%3E%3Crect fill=%22%23f0f0f0%22 width=%2250%22 height=%2250%22/%3E%3Ctext x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22 font-family=%22Arial%22 font-size=%2224%22%3E🎨%3C/text%3E%3C/svg%3E'"></div>
                 <div><strong>${col.name}</strong></div>
                 <div>${col.description || '-'}</div>
                 <div class="admin-table-actions">
@@ -515,6 +524,19 @@ class AdminPanelModern {
         }
     }
 
+    orderStatusLabel(status) {
+        const labels = {
+            pending: 'Ожидает',
+            confirmed: 'Подтвержден',
+            production: 'В производстве',
+            ready: 'Готов к выдаче',
+            shipped: 'Отправлен',
+            delivered: 'Доставлен',
+            cancelled: 'Отменен'
+        };
+        return labels[status] || status;
+    }
+
     displayOrders(orders) {
         const table = document.getElementById('ordersTable');
         if (!table) return;
@@ -529,7 +551,7 @@ class AdminPanelModern {
                 <div>#${order.id}</div>
                 <div><strong>${order.customer_name || 'Гость'}</strong></div>
                 <div>${order.total_amount} ₽</div>
-                <div><span class="order-status ${order.status}">${order.status}</span></div>
+                <div><span class="order-status ${order.status}">${this.orderStatusLabel(order.status)}</span></div>
                 <div>${new Date(order.created_at).toLocaleDateString('ru-RU')}</div>
                 <div class="admin-table-actions">
                     <button class="btn btn-edit btn-small" onclick="adminPanel.editOrder(${order.id})">✏️ Ред.</button>
@@ -599,16 +621,16 @@ class AdminPanelModern {
                             </div>
                         </div>
                         <div class="image-select-group">
-                            <label class="image-select-label">Изображение товара</label>
+                            <label class="image-select-label">Изображения товара</label>
                             <div class="image-select-controls">
                                 <select id="productImageSelect" class="image-select">
                                     <option value="">Выберите изображение...</option>
                                 </select>
                                 <button type="button" class="image-upload-btn" onclick="document.getElementById('productImageInput').click()">
-                                    <span>📸 Загрузить новое</span>
+                                    <span>📸 Загрузить новые</span>
                                     <span class="image-upload-spinner"></span>
                                 </button>
-                                <input type="file" id="productImageInput" class="image-input" accept="image/*">
+                                <input type="file" id="productImageInput" class="image-input" accept="image/*" multiple>
                             </div>
                             <div class="image-preview" id="productImagePreview"></div>
                         </div>
@@ -665,48 +687,54 @@ class AdminPanelModern {
         if (!input) return;
 
         input.addEventListener('change', async (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-
-            const formData = new FormData();
-            formData.append('image', file);
+            const files = Array.from(e.target.files);
+            if (!files.length) return;
 
             const btn = input.previousElementSibling;
             const spinner = btn.querySelector('.image-upload-spinner');
             if (spinner) spinner.style.display = 'inline-block';
 
+            const uploadedUrls = [];
             try {
-                const response = await fetch('/api/admin/upload-product-image', {
-                    method: 'POST',
-                    body: formData,
-                    headers: {
-                        'Authorization': `Bearer ${authManager.token}`
+                for (const file of files) {
+                    const formData = new FormData();
+                    formData.append('image', file);
+
+                    const response = await fetch('/api/admin/upload-product-image', {
+                        method: 'POST',
+                        body: formData,
+                        headers: {
+                            'Authorization': `Bearer ${authManager.token}`
+                        }
+                    });
+
+                    if (!response.ok) {
+                        const errorData = await response.json();
+                        throw new Error(errorData.error || `HTTP ${response.status}: ${response.statusText}`);
                     }
-                });
 
-                if (!response.ok) {
-                    const errorData = await response.json();
-                    throw new Error(errorData.error || `HTTP ${response.status}: ${response.statusText}`);
+                    const data = await response.json();
+                    if (data.url) {
+                        uploadedUrls.push(data.url);
+                        this.showMessage('Изображение загружено', 'success');
+                    } else {
+                        throw new Error('Сервер не вернул URL изображения');
+                    }
                 }
 
-                const data = await response.json();
-                if (data.url) {
-                    this.uploadedImageUrl = data.url;
-                    this.showImagePreview('product', data.url);
-                    
-                    // Обновляем список изображений
-                    this.loadProductImages();
-                    
-                    console.log('✅ Изображение товара загружено:', data.url);
-                } else {
-                    throw new Error('Сервер не вернул URL изображения');
+                if (!this.uploadedGalleryUrls) this.uploadedGalleryUrls = [];
+                this.uploadedGalleryUrls = [...new Set([...(this.uploadedGalleryUrls || []), ...uploadedUrls])];
+                if (!this.uploadedImageUrl && this.uploadedGalleryUrls.length) {
+                    this.uploadedImageUrl = this.uploadedGalleryUrls[0];
                 }
+
+                this.renderProductGalleryPreviews();
+                this.loadProductImages();
             } catch (error) {
                 console.error('Ошибка загрузки изображения:', error);
                 alert('❌ Ошибка загрузки изображения:\n' + error.message);
             } finally {
                 if (spinner) spinner.style.display = 'none';
-                // Очищаем input
                 input.value = '';
             }
         });
@@ -766,6 +794,15 @@ class AdminPanelModern {
     }
 
     showImagePreview(type, url) {
+        if (type === 'product') {
+            if (!this.uploadedGalleryUrls) this.uploadedGalleryUrls = [];
+            if (!this.uploadedGalleryUrls.includes(url)) {
+                this.uploadedGalleryUrls.push(url);
+            }
+            this.renderProductGalleryPreviews();
+            return;
+        }
+
         const preview = document.getElementById(type + 'ImagePreview');
         if (!preview) {
             console.warn(`Element #${type}ImagePreview not found`);
@@ -778,6 +815,34 @@ class AdminPanelModern {
                 <button type="button" class="preview-remove" onclick="this.parentElement.remove()" style="position: absolute; top: -8px; right: -8px; background: #ff4444; color: white; border: none; border-radius: 50%; width: 24px; height: 24px; cursor: pointer; font-size: 16px;">✕</button>
             </div>
         `;
+    }
+
+    renderProductGalleryPreviews() {
+        const preview = document.getElementById('productImagePreview');
+        if (!preview) return;
+
+        preview.innerHTML = (this.uploadedGalleryUrls || []).map(url => `
+            <div class="preview-item">
+                <img src="${url}" alt="Preview" />
+                <button type="button" class="preview-remove" data-url="${url}">✕</button>
+            </div>
+        `).join('');
+
+        preview.querySelectorAll('.preview-remove').forEach(button => {
+            button.addEventListener('click', () => {
+                const url = button.dataset.url;
+                this.removeProductGalleryImage(url);
+            });
+        });
+    }
+
+    removeProductGalleryImage(url) {
+        if (!this.uploadedGalleryUrls) return;
+        this.uploadedGalleryUrls = this.uploadedGalleryUrls.filter(item => item !== url);
+        if (this.uploadedImageUrl === url) {
+            this.uploadedImageUrl = this.uploadedGalleryUrls[0] || null;
+        }
+        this.renderProductGalleryPreviews();
     }
 
     clearImagePreview(type) {
@@ -804,10 +869,15 @@ class AdminPanelModern {
                 document.getElementById('productDimensions').value = product.dimensions || '';
                 document.getElementById('productFeatured').checked = product.is_featured;
 
-                if (product.image_url) {
+                const gallery = Array.isArray(product.gallery) ? product.gallery : [];
+                if (gallery.length) {
+                    this.uploadedGalleryUrls = gallery;
+                    this.uploadedImageUrl = product.image_url || gallery[0];
+                    this.renderProductGalleryPreviews();
+                } else if (product.image_url) {
+                    this.uploadedGalleryUrls = [product.image_url];
                     this.uploadedImageUrl = product.image_url;
-                    this.currentProductImage = product.image_url;
-                    this.showImagePreview('product', product.image_url);
+                    this.renderProductGalleryPreviews();
                 }
             })
             .catch(error => {
@@ -837,7 +907,15 @@ class AdminPanelModern {
         };
 
         if (oldPrice) productData.old_price = oldPrice;
-        if (this.uploadedImageUrl) productData.image_url = this.uploadedImageUrl;
+        if (this.uploadedImageUrl) {
+            productData.image_url = this.uploadedImageUrl;
+        }
+        if (this.uploadedGalleryUrls && this.uploadedGalleryUrls.length) {
+            productData.gallery = this.uploadedGalleryUrls;
+            if (!productData.image_url) {
+                productData.image_url = this.uploadedGalleryUrls[0];
+            }
+        }
 
         try {
             const endpoint = this.editingId ? 
@@ -897,6 +975,7 @@ class AdminPanelModern {
     editCategory(id) {
         this.editingId = id;
         this.editingType = 'category';
+        this.currentCategoryImage = null;
         const modal = document.createElement('div');
         modal.className = 'admin-modal';
         modal.innerHTML = `
@@ -915,9 +994,19 @@ class AdminPanelModern {
                             <label>Описание</label>
                             <textarea id="catDesc"></textarea>
                         </div>
-                        <div class="form-group">
-                            <label>URL изображения</label>
-                            <input type="text" id="catImage">
+                        <div class="image-select-group">
+                            <label class="image-select-label">Изображение категории</label>
+                            <div class="image-select-controls">
+                                <select id="categoryImageSelect" class="image-select">
+                                    <option value="">Выберите изображение...</option>
+                                </select>
+                                <button type="button" class="image-upload-btn" onclick="document.getElementById('categoryImageInput').click()">
+                                    <span>📸 Загрузить новые</span>
+                                    <span class="image-upload-spinner"></span>
+                                </button>
+                                <input type="file" id="categoryImageInput" class="image-input" accept="image/*" multiple>
+                            </div>
+                            <div class="image-preview" id="categoryImagePreview"></div>
                         </div>
                     </form>
                 </div>
@@ -929,6 +1018,8 @@ class AdminPanelModern {
         `;
 
         document.body.appendChild(modal);
+        this.setupCategoryImageUpload();
+        this.loadCategoryImages();
 
         // Загружаем данные если редактируем существующую категорию
         if (id) {
@@ -941,7 +1032,10 @@ class AdminPanelModern {
                     const cat = data.category;
                     document.getElementById('catName').value = cat.name;
                     document.getElementById('catDesc').value = cat.description || '';
-                    document.getElementById('catImage').value = cat.image_url || '';
+                    if (cat.image_url) {
+                        this.currentCategoryImage = cat.image_url;
+                        this.showImagePreview('category', cat.image_url);
+                    }
                 })
                 .catch(error => {
                     console.error('Ошибка загрузки категории:', error);
@@ -953,7 +1047,7 @@ class AdminPanelModern {
     async saveCategoryData(id) {
         const name = document.getElementById('catName').value;
         const description = document.getElementById('catDesc').value;
-        const image_url = document.getElementById('catImage').value;
+        const image_url = this.currentCategoryImage || document.getElementById('catImage')?.value || '';
 
         if (!name) {
             alert('Название категории обязательно');
@@ -986,6 +1080,107 @@ class AdminPanelModern {
         }
     }
 
+    setupCategoryImageUpload() {
+        const input = document.getElementById('categoryImageInput');
+        if (!input) return;
+
+        input.addEventListener('change', async (e) => {
+            const files = Array.from(e.target.files);
+            if (!files.length) return;
+
+            const btn = input.previousElementSibling;
+            const spinner = btn.querySelector('.image-upload-spinner');
+            if (spinner) spinner.style.display = 'inline-block';
+
+            const uploadedUrls = [];
+            try {
+                for (const file of files) {
+                    const formData = new FormData();
+                    formData.append('image', file);
+
+                    const response = await fetch('/api/admin/upload-product-image', {
+                        method: 'POST',
+                        body: formData,
+                        headers: {
+                            'Authorization': `Bearer ${authManager.token}`
+                        }
+                    });
+
+                    if (!response.ok) {
+                        const errorData = await response.json();
+                        throw new Error(errorData.error || `HTTP ${response.status}: ${response.statusText}`);
+                    }
+
+                    const data = await response.json();
+                    if (data.url) {
+                        uploadedUrls.push(data.url);
+                    } else {
+                        throw new Error('Сервер не вернул URL изображения');
+                    }
+                }
+
+                if (uploadedUrls.length) {
+                    this.currentCategoryImage = uploadedUrls[0];
+                    this.showImagePreview('category', uploadedUrls[0]);
+                    this.showMessage('✅ Изображение загружено!', 'success');
+                }
+            } catch (error) {
+                console.error('Ошибка загрузки изображения:', error);
+                alert('❌ Ошибка загрузки изображения:\n' + error.message);
+            } finally {
+                if (spinner) spinner.style.display = 'none';
+                input.value = '';
+            }
+        });
+    }
+
+    async loadCategoryImages() {
+        try {
+            const response = await fetch('/api/admin/product-images', {
+                headers: authManager.getAuthHeaders()
+            });
+
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            }
+
+            const data = await response.json();
+            const select = document.getElementById('categoryImageSelect');
+            if (!select) return;
+
+            select.innerHTML = '<option value="">Выберите изображение...</option>';
+
+            (data.images || []).forEach(image => {
+                const option = document.createElement('option');
+                option.value = image.url;
+                option.textContent = image.filename;
+                select.appendChild(option);
+            });
+
+            if (this.currentCategoryImage) {
+                select.value = this.currentCategoryImage;
+            }
+
+            select.addEventListener('change', (e) => {
+                const selectedUrl = e.target.value;
+                if (selectedUrl) {
+                    this.currentCategoryImage = selectedUrl;
+                    this.showImagePreview('category', selectedUrl);
+                } else {
+                    this.currentCategoryImage = null;
+                    this.clearImagePreview('category');
+                }
+            });
+
+        } catch (error) {
+            console.error('Ошибка загрузки списка изображений:', error);
+            const select = document.getElementById('categoryImageSelect');
+            if (select) {
+                select.innerHTML = '<option value="">Ошибка загрузки изображений</option>';
+            }
+        }
+    }
+
     async deleteCategory(id) {
         if (!confirm('Удалить категорию?')) return;
 
@@ -1012,6 +1207,7 @@ class AdminPanelModern {
     editCollection(id) {
         this.editingId = id;
         this.editingType = 'collection';
+        this.currentCollectionImage = null;
         const modal = document.createElement('div');
         modal.className = 'admin-modal';
         modal.innerHTML = `
@@ -1030,10 +1226,19 @@ class AdminPanelModern {
                             <label>Описание</label>
                             <textarea id="colDesc"></textarea>
                         </div>
-                        <div class="form-group">
-                            <label>URL изображения</label>
-                            <input type="text" id="colImage">
-                            <button type="button" class="btn btn-secondary btn-small" onclick="adminPanel.uploadCollectionImage()">📤 Загрузить</button>
+                        <div class="image-select-group">
+                            <label class="image-select-label">Изображение коллекции</label>
+                            <div class="image-select-controls">
+                                <select id="collectionImageSelect" class="image-select">
+                                    <option value="">Выберите изображение...</option>
+                                </select>
+                                <button type="button" class="image-upload-btn" onclick="document.getElementById('collectionImageInput').click()">
+                                    <span>📸 Загрузить новые</span>
+                                    <span class="image-upload-spinner"></span>
+                                </button>
+                                <input type="file" id="collectionImageInput" class="image-input" accept="image/*" multiple>
+                            </div>
+                            <div class="image-preview" id="collectionImagePreview"></div>
                         </div>
                     </form>
                 </div>
@@ -1045,10 +1250,12 @@ class AdminPanelModern {
         `;
 
         document.body.appendChild(modal);
+        this.setupCollectionImageUpload();
+        this.loadCollectionImages();
 
         // Загружаем данные если редактируем существующую коллекцию
         if (id) {
-            fetch(`/api/admin/collections/${id}`)
+            fetch(`/api/admin/collections/${id}`, { headers: authManager.getAuthHeaders() })
                 .then(r => {
                     if (!r.ok) throw new Error(`HTTP ${r.status}`);
                     return r.json();
@@ -1057,7 +1264,10 @@ class AdminPanelModern {
                     const col = data.collection;
                     document.getElementById('colName').value = col.name;
                     document.getElementById('colDesc').value = col.description || '';
-                    document.getElementById('colImage').value = col.image_url || '';
+                    if (col.image_url) {
+                        this.currentCollectionImage = col.image_url;
+                        this.showImagePreview('collection', col.image_url);
+                    }
                 })
                 .catch(error => {
                     console.error('Ошибка загрузки коллекции:', error);
@@ -1069,7 +1279,7 @@ class AdminPanelModern {
     async saveCollectionData(id) {
         const name = document.getElementById('colName').value;
         const description = document.getElementById('colDesc').value;
-        const image_url = document.getElementById('colImage').value;
+        const image_url = this.currentCollectionImage || '';
 
         if (!name) {
             alert('Название коллекции обязательно');
@@ -1102,21 +1312,104 @@ class AdminPanelModern {
         }
     }
 
-    async deleteCollection(id) {
-        if (!confirm('Удалить коллекцию?')) return;
+    setupCollectionImageUpload() {
+        const input = document.getElementById('collectionImageInput');
+        if (!input) return;
 
+        input.addEventListener('change', async (e) => {
+            const files = Array.from(e.target.files);
+            if (!files.length) return;
+
+            const btn = input.previousElementSibling;
+            const spinner = btn.querySelector('.image-upload-spinner');
+            if (spinner) spinner.style.display = 'inline-block';
+
+            const uploadedUrls = [];
+            try {
+                for (const file of files) {
+                    const formData = new FormData();
+                    formData.append('image', file);
+
+                    const response = await fetch('/api/admin/upload-product-image', {
+                        method: 'POST',
+                        body: formData,
+                        headers: {
+                            'Authorization': `Bearer ${authManager.token}`
+                        }
+                    });
+
+                    if (!response.ok) {
+                        const errorData = await response.json();
+                        throw new Error(errorData.error || `HTTP ${response.status}: ${response.statusText}`);
+                    }
+
+                    const data = await response.json();
+                    if (data.url) {
+                        uploadedUrls.push(data.url);
+                    } else {
+                        throw new Error('Сервер не вернул URL изображения');
+                    }
+                }
+
+                if (uploadedUrls.length) {
+                    this.currentCollectionImage = uploadedUrls[0];
+                    this.showImagePreview('collection', uploadedUrls[0]);
+                    this.showMessage('✅ Изображение загружено!', 'success');
+                }
+            } catch (error) {
+                console.error('Ошибка загрузки изображения:', error);
+                alert('❌ Ошибка загрузки изображения:\n' + error.message);
+            } finally {
+                if (spinner) spinner.style.display = 'none';
+                input.value = '';
+            }
+        });
+    }
+
+    async loadCollectionImages() {
         try {
-            const response = await fetch(`/api/admin/collections/${id}`, {
-                method: 'DELETE',
+            const response = await fetch('/api/admin/product-images', {
                 headers: authManager.getAuthHeaders()
             });
 
-            if (response.ok) {
-                this.showMessage('✅ Коллекция удалена!', 'success');
-                this.loadCollections();
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
             }
+
+            const data = await response.json();
+            const select = document.getElementById('collectionImageSelect');
+            if (!select) return;
+
+            select.innerHTML = '<option value="">Выберите изображение...</option>';
+
+            (data.images || []).forEach(image => {
+                const option = document.createElement('option');
+                option.value = image.url;
+                option.textContent = image.filename;
+                select.appendChild(option);
+            });
+
+            if (this.currentCollectionImage) {
+                select.value = this.currentCollectionImage;
+            }
+
+            select.addEventListener('change', (e) => {
+                const selectedUrl = e.target.value;
+                if (selectedUrl) {
+                    this.currentCollectionImage = selectedUrl;
+                    this.showImagePreview('collection', selectedUrl);
+                } else {
+                    this.currentCollectionImage = null;
+                    this.clearImagePreview('collection');
+                }
+            });
+
         } catch (error) {
-            alert('Ошибка: ' + error.message);
+            console.error('Ошибка загрузки списка изображений:', error);
+            const select = document.getElementById('collectionImageSelect');
+            if (select) {
+                select.innerHTML = '<option value="">Ошибка загрузки изображений</option>';
+            }
         }
     }
 
@@ -1140,7 +1433,8 @@ class AdminPanelModern {
 
                 if (response.ok) {
                     const data = await response.json();
-                    document.getElementById('colImage').value = data.imageUrl;
+                    this.currentCollectionImage = data.imageUrl;
+                    this.showImagePreview('collection', data.imageUrl);
                     this.showMessage('✅ Изображение загружено!', 'success');
                 } else {
                     const err = await response.json();
@@ -1151,6 +1445,27 @@ class AdminPanelModern {
             }
         };
         input.click();
+    }
+
+    async deleteCollection(id) {
+        if (!confirm('Удалить коллекцию?')) return;
+
+        try {
+            const response = await fetch(`/api/admin/collections/${id}`, {
+                method: 'DELETE',
+                headers: authManager.getAuthHeaders()
+            });
+
+            if (response.ok) {
+                this.showMessage('✅ Коллекция удалена!', 'success');
+                this.loadCollections();
+            } else {
+                const err = await response.json();
+                alert('Ошибка: ' + (err.error || 'Неизвестная ошибка'));
+            }
+        } catch (error) {
+            alert('Ошибка: ' + error.message);
+        }
     }
 
     // ПОМОЩНИКИ
@@ -1168,10 +1483,11 @@ class AdminPanelModern {
     }
 
     setupEventListeners() {
-        console.log('✅ Админ-панель инициализирована');
+        // Админ-панель инициализирована
     }
 }
 
 // Инициализация
 let adminPanel = new AdminPanelModern();
 window.adminManager = adminPanel;
+window.adminPanel = adminPanel;

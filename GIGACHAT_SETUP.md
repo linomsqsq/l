@@ -23,6 +23,7 @@ export GIGACHAT_VERIFY_SSL_CERTS=true
 ### 3. Установить зависимости
 
 ```bash
+npm install
 pip install -r requirements.txt
 ```
 

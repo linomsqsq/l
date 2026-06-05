@@ -291,46 +291,35 @@
             loadingIndicator.style.display = 'block';
 
             try {
-                console.log('🔓 Попытка входа:', email);
                 const result = await authManager.login(email, password);
-                console.log('📝 Результат логина:', result);
-                console.log('👤 Текущий пользователь:', authManager.currentUser);
 
                 if (result.success) {
-                    console.log('✅ Логин успешен');
-                    
                     // Даем время на обновление isAdmin()
                     setTimeout(() => {
-                        console.log('🔍 Проверка роли:', authManager.currentUser?.role);
-                        
                         if (!authManager.isAdmin()) {
-                            showError('❌ Ошибка: этот аккаунт не имеет прав администратора. Убедитесь что используете аккаунт администратора.');
+                            showError('Ошибка: этот аккаунт не имеет прав администратора.');
                             authManager.logout();
                             submitBtn.disabled = false;
                             btnText.style.display = 'inline';
                             loadingIndicator.style.display = 'none';
-                            console.log('❌ Недостаточно прав для входа');
                             return;
                         }
 
-                        console.log('🎯 Перенаправление в админ-панель');
-                        successMessage.textContent = '✅ Успешный вход! Перенаправляю...';
+                        successMessage.textContent = 'Успешный вход. Перенаправление...';
                         successMessage.style.display = 'block';
 
                         setTimeout(() => {
                             window.location.href = 'admin.html';
-                        }, 1500);
+                        }, 800);
                     }, 300);
                 } else {
-                    console.error('❌ Ошибка при логине:', result.error);
-                    showError(result.error || '❌ Ошибка входа');
+                    showError(result.error || 'Ошибка входа');
                     submitBtn.disabled = false;
                     btnText.style.display = 'inline';
                     loadingIndicator.style.display = 'none';
                 }
             } catch (error) {
-                console.error('🔴 Ошибка соединения:', error);
-                showError('❌ Ошибка соединения с сервером: ' + error.message);
+                showError('Ошибка соединения с сервером.');
                 submitBtn.disabled = false;
                 btnText.style.display = 'inline';
                 loadingIndicator.style.display = 'none';

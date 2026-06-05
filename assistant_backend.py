@@ -186,4 +186,5 @@ if __name__ == '__main__':
     print('   - POST /api/assistant/message')
     print('   - GET /api/assistant/status')
     print('   - GET /api/assistant/health')
-    app.run(host='0.0.0.0', port=5001, debug=True)
+    debug_mode = os.environ.get('FLASK_DEBUG', 'false').lower() in ('1', 'true', 'yes')
+    app.run(host='0.0.0.0', port=5001, debug=debug_mode)

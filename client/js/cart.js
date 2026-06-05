@@ -306,7 +306,7 @@ class CartManager {
                 throw new Error(data.error || 'Ошибка при оформлении заказа');
             }
 
-            console.log('✅ Заказ успешно оформлен:', data.orderId);
+            // Заказ успешно оформлен
             
             // Очищаем корзину после успешного оформления
             this.cart = [];
@@ -315,7 +315,6 @@ class CartManager {
             this.showCheckoutSuccess(data.orderId);
             
         } catch (error) {
-            console.error('Ошибка оформления заказа:', error);
             this.showCheckoutError(error.message || 'Ошибка при оформлении заказа');
         } finally {
             this.showCheckoutLoading(false);
@@ -396,7 +395,7 @@ class CartManager {
 
     viewOrders() {
         this.closeModal();
-        window.location.href = 'orders.html';
+        window.location.href = 'profile.html#orders';
     }
 
     closeModal() {

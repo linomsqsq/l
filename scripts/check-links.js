@@ -46,9 +46,13 @@ files.forEach(file => {
 });
 
 if (missing.length) {
-    console.log('Missing local files:');
-    missing.forEach(m => console.log(`${m.file} -> ${m.ref} (expected ${m.target})`));
-    console.log(`Total missing: ${missing.length}`);
+    const verbose = process.argv.includes('--verbose');
+    if (verbose) {
+        console.log('Missing local files:');
+        missing.forEach(m => console.log(`${m.file} -> ${m.ref} (expected ${m.target})`));
+    }
+    console.log(`Missing local references: ${missing.length}`);
     process.exit(1);
 }
-console.log('No missing local references found.');
+// Silent success to reduce noise; use --verbose to see details
+if (process.argv.includes('--verbose')) console.log('No missing local references found.');

@@ -26,14 +26,13 @@ class AuthManager {
 
     parseJWT(token) {
         try {
-            // Простая имитация парсинга JWT токена
             const base64Url = token.split('.')[1];
             const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
             const paddedBase64 = base64 + '='.repeat((4 - base64.length % 4) % 4);
-            const jsonPayload = decodeURIComponent(atob(paddedBase64).split('').map(function(c) {
-                return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-            }).join(''));
-            return JSON.parse(jsonPayload);
+            const binary = atob(paddedBase64);
+            const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+            const decoded = new TextDecoder('utf-8').decode(bytes);
+            return JSON.parse(decoded);
         } catch (error) {
             // Если токен не в JWT формате, используем как простой JSON
             const decoded = atob(token);
@@ -118,7 +117,6 @@ class AuthManager {
                 <span class="user-greeting">Привет, ${this.currentUser.firstName}</span>
                 ${adminLink}
                 <a href="profile.html" class="auth-link">Профиль</a>
-                <a href="orders.html" class="auth-link">Заказы</a>
                 <a href="cart.html" class="cart-link">
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
                         <path d="M3 3H5L5.4 5M7 13H17L21 5H5.4M7 13L5.4 5M7 13L4.7 15.3C4.3 15.7 4.6 16.4 5.2 16.4H17M17 13V16.4M9 19C9 19.6 8.6 20 8 20C7.4 20 7 19.6 7 19C7 18.4 7.4 18 8 18C8.6 18 9 18.4 9 19ZM17 19C17 19.6 16.6 20 16 20C15.4 20 15 19.6 15 19C15 18.4 15.4 18 16 18C16.6 18 17 18.4 17 19Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -135,7 +133,6 @@ class AuthManager {
                     </svg>
                 </button>
                 <a href="login.html" class="auth-link">Войти</a>
-                <a href="register.html" class="auth-link">Регистрация</a>
                 <a href="cart.html" class="cart-link">
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
                         <path d="M3 3H5L5.4 5M7 13H17L21 5H5.4M7 13L5.4 5M7 13L4.7 15.3C4.3 15.7 4.6 16.4 5.2 16.4H17M17 13V16.4M9 19C9 19.6 8.6 20 8 20C7.4 20 7 19.6 7 19C7 18.4 7.4 18 8 18C8.6 18 9 18.4 9 19ZM17 19C17 19.6 16.6 20 16 20C15.4 20 15 19.6 15 19C15 18.4 15.4 18 16 18C16.6 18 17 18.4 17 19Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -178,7 +175,7 @@ class AuthManager {
     getAuthHeaders() {
         return {
             'Authorization': `Bearer ${this.token}`,
-            'Content-Type': 'application/json'
+            'Accept': 'application/json'
         };
     }
 }
